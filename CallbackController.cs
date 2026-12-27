@@ -20,7 +20,7 @@ namespace PBEDMSP.Web.Controllers
     {
         private static readonly Logger Logger = LogManager.GetCurrentClassLogger();
         private static readonly Client client = Client.Instance;
-        private readonly string issuer = AppConfig.Instance.GetIssuer();
+        private readonly string issuer = AppConfig.Instance.GetIssuer1();
         private readonly string jwksUrl = AppConfig.Instance.GetJwksUri();
 
         private JObject idTokenObj;
@@ -62,7 +62,7 @@ namespace PBEDMSP.Web.Controllers
                 string stateVerfication = Request.QueryString["state"];
                 var nonce = Session["Nonce"] as string;
                 var state = Session["State"] as string;
-                Logger.Debug("Nonce from session: {0}, State from session: {1} with Session id: {2}", nonce, state, Session.SessionID);
+             
                 Session.Remove("Nonce");
                 Session.Remove("State");
                 if (!string.Equals(state, stateVerfication, StringComparison.Ordinal))
