@@ -15,13 +15,12 @@ using static System.Convert;
 
 namespace PBEDMSP.Web.Controllers
 {
-    //Asim Khan
     [OutputCache(NoStore = true, Duration = 0, VaryByParam = "*")]
     public class CallbackController : Controller
     {
         private static readonly Logger Logger = LogManager.GetCurrentClassLogger();
         private static readonly Client client = Client.Instance;
-        private readonly string issuer = AppConfig.Instance.GetIssuer1();
+        private readonly string issuer = AppConfig.Instance.GetIssuer();
         private readonly string jwksUrl = AppConfig.Instance.GetJwksUri();
 
         private JObject idTokenObj;
@@ -63,10 +62,10 @@ namespace PBEDMSP.Web.Controllers
                 string stateVerfication = Request.QueryString["state"];
                 var nonce = Session["Nonce"] as string;
                 var state = Session["State"] as string;
-             
+                Logger.Debug("Nonce from session: {0}, State from session: {1} with Session id: {2}", nonce, state, Session.SessionID);
                 Session.Remove("Nonce");
                 Session.Remove("State");
-                if (!string.Equals(state, stateVerfication, StringComparison.Ordinal))
+                 if (string.IsNullOrEmpty(state) || !string.Equals(state, stateVerfication, StringComparison.Ordinal))
                 {
                     Session["error"] = "State code does not match!";
                     Logger.Error("State code does not match! Session id: {0}, session state code: {1}, B2C state code: {2}", Session.SessionID, state, stateVerfication);
@@ -78,11 +77,13 @@ namespace PBEDMSP.Web.Controllers
             }
             catch (JwtValidationException e)
             {
+                 Session.Clear();   
                 Session["error"] = e.Message;
                 Logger.Error(e, "JWT validation failed in CallbackController Index method. Session ID: {0}", Session.SessionID);
             }
             catch (OAuthClientException e)
             {
+                 Session.Clear();
                 string error = Request.QueryString["error"];
                 string errorDesc = Request.QueryString["error_description"];
 
@@ -98,11 +99,13 @@ namespace PBEDMSP.Web.Controllers
                     Session["error"] = $"Sign in failed: {e.Message} {error} {errorDesc}";
                     Logger.Error("Sign in failed in CallbackController Index method. Session ID: {0}, Error: {1}, Description: {2}", Session.SessionID, error, errorDesc);
                 }
+                 return Redirect(redirect);
             }
             catch(Exception e)
             {
+                 Session.Clear();
                 Logger.Error(e, "error when processing callback with Session: {0}", Session.SessionID);
-                Redirect(redirect);
+                return Redirect(redirect);
             }
 
 
@@ -112,25 +115,32 @@ namespace PBEDMSP.Web.Controllers
         public string SaveDataToSession(string tokenStr, string locale, string ceciNonce)
         {
             // Log input parameters
-            Logger.Info("SaveDataToSession called with tokenStr: {0}", tokenStr);
-            Logger.Info("SaveDataToSession called with locale: {0}", locale);
-            Logger.Info("SaveDataToSession called with ceciNonce: {0}", ceciNonce);
+           // Logger.Info("SaveDataToSession called with tokenStr: {0}", tokenStr);
+           // Logger.Info("SaveDataToSession called with locale: {0}", locale);
+          //  Logger.Info("SaveDataToSession called with ceciNonce: {0}", ceciNonce);
 
             // Server side storage
             JObject tokenObj = JObject.Parse(tokenStr);
-            Logger.Info("Parsed tokenObj: {0}", tokenObj.ToString(Formatting.None));
+          //  Logger.Info("Parsed tokenObj: {0}", tokenObj.ToString(Formatting.None));
 
-            Session["access_token"] = tokenObj.GetValue("access_token");
-            Logger.Info("Session[\"access_token\"] set to: {0}", Session["access_token"]);
+            //FR - 003
+           // Session["access_token"] = tokenObj.GetValue("access_token");
+           // Logger.Info("Session[\"access_token\"] set to: {0}", Session["access_token"]);
 
-            Session["id_token"] = tokenObj.GetValue("id_token");
-            Logger.Info("Session[\"id_token\"] set to: {0}", Session["id_token"]);
+          //  Session["id_token"] = tokenObj.GetValue("id_token");
+          //  Logger.Info("Session[\"id_token\"] set to: {0}", Session["id_token"]);
 
-            Session["refresh_token"] = tokenObj.GetValue("refresh_token");
-            Logger.Info("Session[\"refresh_token\"] set to: {0}", Session["refresh_token"]);
+          //  Session["refresh_token"] = tokenObj.GetValue("refresh_token");
+          //  Logger.Info("Session[\"refresh_token\"] set to: {0}", Session["refresh_token"]);
 
-            Session["scope"] = tokenObj.GetValue("scope");
-            Logger.Info("Session[\"scope\"] set to: {0}", Session["scope"]);
+         //   Session["scope"] = tokenObj.GetValue("scope");
+         //   Logger.Info("Session[\"scope\"] set to: {0}", Session["scope"]);
+	    if (tokenObj.GetValue("id_token") == null)
+            {
+                Logger.Error("id_token missing from token response");
+
+                throw new JwtValidationException("id_token  ");
+            }
 
             if (tokenObj.GetValue("id_token") != null && IsJwtValid(tokenObj.GetValue("id_token").ToString()))
             {
@@ -139,14 +149,15 @@ namespace PBEDMSP.Web.Controllers
                 string payload = idTokenObj.GetValue("decodedPayload").ToString();
                 Logger.Info("Decoded JWT payload: {0}", payload);
 
-                Session["id_token"] = tokenObj.GetValue("id_token");
-                Logger.Info("Session[\"id_token\"] set to: {0}", Session["id_token"]);
+                //FR - 003
+                //Session["id_token"] = tokenObj.GetValue("id_token");
+                //Logger.Info("Session[\"id_token\"] set to: {0}", Session["id_token"]);
 
-                Session["id_token_json0"] = idTokenObj.GetValue("decodedHeader").ToString();
-                Logger.Info("Session[\"id_token_json0\"] set to: {0}", Session["id_token_json0"]);
+                //Session["id_token_json0"] = idTokenObj.GetValue("decodedHeader").ToString();
+                //Logger.Info("Session[\"id_token_json0\"] set to: {0}", Session["id_token_json0"]);
 
-                Session["id_token_json1"] = payload;
-                Logger.Info("Session[\"id_token_json1\"] set to: {0}", Session["id_token_json1"]);
+              //  Session["id_token_json1"] = payload;
+              //  Logger.Info("Session[\"id_token_json1\"] set to: {0}", Session["id_token_json1"]);
 
                 dynamic json = JsonConvert.DeserializeObject(payload);
                 Logger.Info("Deserialized JWT payload: {0}", JsonConvert.SerializeObject(json));
@@ -154,8 +165,8 @@ namespace PBEDMSP.Web.Controllers
                 string employeeNumber = json["employeeNumber"].Value;
                 Logger.Info("Extracted employeeNumber: {0}", employeeNumber);
 
-                Session["employeeNumber"] = employeeNumber.Trim();
-                Logger.Info("Session[\"employeeNumber\"] set to: {0}", Session["employeeNumber"]);
+                //Session["employeeNumber"] = employeeNumber.Trim();
+                //Logger.Info("Session[\"employeeNumber\"] set to: {0}", Session["employeeNumber"]);
 
                 string localeFromPayload = json["locale"]?.ToString();
                 Logger.Info("Extracted localeFromPayload: {0}", localeFromPayload);
@@ -163,16 +174,33 @@ namespace PBEDMSP.Web.Controllers
                 string nonce = json["nonce"].ToString();
                 Logger.Info("Extracted nonce from JWT payload: {0}", nonce);
 
-                if (!string.Equals(nonce, ceciNonce))
+                 if (string.IsNullOrEmpty(ceciNonce) || !string.Equals(nonce, ceciNonce, StringComparison.Ordinal))
                 {
-                    Logger.Warn("Nonce mismatch: JWT nonce = {0}, ceciNonce = {1}", nonce, ceciNonce);
-                    if (!ceciNonce.Equals(nonce))
-                    {
-                        Session.Abandon();
-                        Logger.Error("Nonce code does not match! Aborting connection, nonce: {0}, ceciNonce: {1}", nonce, ceciNonce);
-                        throw new Exception("Nonce code does not match! Aborting connection, nonce: " + nonce + " ceciNonce: " + ceciNonce);
-                    }
-                }
+                 // FR - 003       
+ Logger.Error("Nonce code does not match! Aborting connection, nonce: {0}, ceciNonce: {1}", nonce, ceciNonce);
+                    throw new JwtValidationException("Nonce code does not match! Aborting connection");
+            }
+
+                    Session["employeeNumber"] = employeeNumber.Trim();
+                Logger.Info("Session[\"employeeNumber\"] set to: {0}", Session["employeeNumber"]);
+
+                Session["access_token"] = tokenObj.GetValue("access_token");
+                Logger.Info("Session[\"access_token\"] set to: {0}", Session["access_token"]);
+
+                Session["id_token"] = tokenObj.GetValue("id_token");
+                Logger.Info("Session[\"id_token\"] set to: {0}", Session["id_token"]);
+
+                Session["refresh_token"] = tokenObj.GetValue("refresh_token");
+                Logger.Info("Session[\"refresh_token\"] set to: {0}", Session["refresh_token"]);
+
+                Session["scope"] = tokenObj.GetValue("scope");
+                Logger.Info("Session[\"scope\"] set to: {0}", Session["scope"]);
+
+                Session["id_token_json0"] = idTokenObj.GetValue("decodedHeader").ToString();
+                Logger.Info("Session[\"id_token_json0\"] set to: {0}", Session["id_token_json0"]);
+
+                Session["id_token_json1"] = payload;
+                Logger.Info("Session[\"id_token_json1\"] set to: {0}", Session["id_token_json1"]);
 
                 // Detect language change which occurred on the GCCF chooser page
                 if (!string.IsNullOrEmpty(localeFromPayload))
@@ -186,7 +214,7 @@ namespace PBEDMSP.Web.Controllers
             return $"/?lang={locale}";
         }
 
-        public string SafeDecodeBase64(string str)
+        private  string SafeDecodeBase64(string str)
         {
             return Encoding.UTF8.GetString(GetPaddedBase64String(str));
         }
@@ -282,7 +310,7 @@ namespace PBEDMSP.Web.Controllers
                                     return key;
                                 }
                             }
-                            Logger.Error("Key with ID {0} not found in JWKS endpoint response", keyId);
+                           // Logger.Error("Key with ID {0} not found in JWKS endpoint response", keyId);
                             throw new JwtValidationException("Key not found in JWKS endpoint");
                         }
                     }
